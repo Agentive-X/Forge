@@ -6,7 +6,9 @@ Target architecture brief, not an implementation or compliance assertion. Keep t
 
 ## Current repository evidence
 
-The repository README describes a product starter and states that application source code is not included.
+The local MVP has a React/TypeScript browser UI under `apps/web` and a FastAPI service under `services/api`. The UI sends a bounded task and selected text files to `POST /api/v1/repository-analysis`. The API returns file/language counts, test-file name matches, manifest scripts, TODO/FIXME locations, and filename-token overlap candidates.
+
+The API listens on loopback in the documented local command. The UI proxies requests through the local Vite server. The service does not access repository paths, persist content, execute discovered scripts, write patches, call models, or make outbound requests. This is a local development boundary, not a production security architecture.
 
 ## Target service boundary
 
@@ -14,16 +16,15 @@ This product owns its domain workflow, API/UI, data model, evaluations, and prod
 
 ## Request flow
 
-1. Authenticate and resolve workspace, role, product entitlement, and current policy.
-2. Validate and classify the request; retrieve only tenant-authorized evidence.
-3. Execute a versioned workflow using allowlisted models and tools; treat user documents and connector output as untrusted.
-4. Validate the output and preserve required evidence/provenance.
-5. Pause for approval before consequential external effects; reauthorize at execution time.
-6. Record actor, workspace, workflow/policy/model versions, approval, outcome, and correlation ID with sensitive payloads minimized.
+1. The user explicitly selects files through the browser; no filesystem path is opened by the service.
+2. Validate relative paths, reject secret-like filenames and binary text, and enforce file/request bounds.
+3. Inspect names and text in memory using deterministic metadata and marker rules; never execute discovered scripts.
+4. Return a bounded report containing metadata, not submitted source contents.
+5. Discard request data after the response; no file changes or external effects occur.
 
 ## Product-specific data and controls
 
-Private source code, issue data, build/test output, and repository credentials. Isolate customer workspaces; prevent cross-repository context; audit access; never persist credentials in prompts or logs.
+Submitted source text and task descriptions are processed by the local API for the request/response lifecycle. The MVP does not write uploads to disk, log file contents, or contact a model/provider. It rejects absolute/traversal paths, duplicate paths, secret-like filenames, NUL-containing files, excessive file counts, and oversized text. Filename overlap is a heuristic and not semantic analysis.
 
 ## Dependencies and failure behavior
 
@@ -31,4 +32,4 @@ Use explicit timeouts, bounded retries, idempotency for external actions, and vi
 
 ## Not yet specified
 
-Cloud topology, shared runtime contracts, data residency/retention, SLOs, and operational owners remain open until approved in the organization architecture and product decisions.
+Hosted topology, repository-provider access, model-provider and code-retention policy, a command-execution sandbox, authorization, data retention, SLOs, and operational owners remain open until approved. No command execution or patch generation is in the current MVP.
