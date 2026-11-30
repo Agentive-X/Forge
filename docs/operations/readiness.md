@@ -2,7 +2,7 @@
 
 ## Current status
 
-No application runtime, deployment, or operational controls are present in this starter repository; production readiness is not established.
+The local React/FastAPI MVP has a loopback-only development workflow and automated tests/build checks. There is no deployment target, authentication, persistence, repository-provider integration, model provider, or production operations configuration. Production readiness is not established.
 
 ## Before any production launch
 
@@ -16,7 +16,7 @@ No application runtime, deployment, or operational controls are present in this 
 
 ## Runbook links
 
-No product runbook exists yet; sandbox, credentials, and incident-response controls are phase gates.
+No production runbook exists yet. The MVP has no sandboxed command execution or credentials; do not expose the API beyond loopback. A deployment, provider, or execution runbook is a phase gate before any such capability is added.
 
 ## Release status
 
