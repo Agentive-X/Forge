@@ -2,7 +2,7 @@
 
 ## Current status
 
-The local React/FastAPI MVP has a loopback-only development workflow and automated tests/build checks. There is no deployment target, authentication, persistence, repository-provider integration, model provider, or production operations configuration. Production readiness is not established.
+The local React/FastAPI MVP has a loopback-only development workflow and automated tests/build checks. There is no deployment target, authentication, persistence, repository-provider integration, or production operations configuration. Change proposals call the Claude API only when `FORGE_MODEL_ENABLED=1`. Production readiness is not established.
 
 ## Before any production launch
 
