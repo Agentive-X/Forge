@@ -4,7 +4,7 @@
 
 **Development Agent by [AgentiveX](https://www.agentivex.online/)**
 
-Forge's first MVP is a local, read-only repository snapshot. It inventories selected text files, identifies common project manifests and test-file names, lists scripts without running them, and reports TODO/FIXME locations. It does not generate patches or use an AI provider.
+Forge runs locally. It inventories selected text files, identifies manifests, test files and scripts (without running them), reports TODO/FIXME locations and credential-like content, and, when the operator enables a model, drafts a change as a unified diff that is checked against the submitted files and returned for human review. Forge never applies, commits, or pushes changes. See [docs/HANDOFF.md](docs/HANDOFF.md) for the plan and status.
 
 [Meet Forge](https://www.agentivex.online/agents/forge)
 
@@ -12,9 +12,10 @@ Forge's first MVP is a local, read-only repository snapshot. It inventories sele
 
 - The user selects a folder or individual files in the browser; content is sent only to the loopback FastAPI service.
 - Folder selection excludes common generated/dependency directories and secret-like filenames; excluded files are not read or uploaded.
-- Forge does not access a repository path directly, execute commands, edit files, generate code, persist uploads, or make external network requests.
+- Analysis makes no external network requests. Change proposals send the selected file text to the configured model provider only when `FORGE_MODEL_ENABLED=1` and no credential-like content is detected.
+- Forge does not access a repository path directly, execute commands, edit files, persist uploads, or open pull requests.
 - File relevance is a filename-token heuristic, not semantic analysis. Discovered scripts and tests are not run.
-- Secret-like filenames are rejected, but this is not a secrets scanner. Do not select credentials, secret values, or confidential material.
+- Secret-like filenames are rejected and file contents are checked against known credential formats, but this is not a complete secrets scanner. Do not select credentials, secret values, or confidential material.
 - This local MVP is not production-ready and must not be used as evidence of safe code execution or patch quality.
 
 ## Repository structure
@@ -51,6 +52,14 @@ npm ci --prefix apps\web
 npm run dev --prefix apps\web
 ```
 
+To enable change proposals, set these before starting the API (a Claude API key or `ant auth login` credentials are required):
+
+```powershell
+$env:FORGE_MODEL_ENABLED = "1"
+$env:ANTHROPIC_API_KEY = "<your key>"   # or run `ant auth login`
+# optional: $env:FORGE_MODEL = "claude-opus-5-5"
+```
+
 Open the local Vite URL printed in the terminal. The API listens only on loopback; the Vite development server proxies `/api` requests to it.
 
 ## Checks
@@ -63,6 +72,7 @@ npm run build --prefix apps\web
 
 ## Engineering documentation
 
+- [Handoff and plan](docs/HANDOFF.md)
 - [Product overview](docs/product/overview.md)
 - [Architecture](docs/architecture/overview.md)
 - [Security baseline](docs/security/baseline.md)

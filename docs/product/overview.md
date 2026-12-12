@@ -6,9 +6,12 @@ This working product brief is based on the public product page reviewed on 2026-
 
 ## MVP implementation status
 
-The current MVP accepts a user-selected folder or set of text files and a task description. It returns a file/language inventory, filename-token overlap candidates, common test-file names, selected manifest scripts, and TODO/FIXME line locations. Scripts are displayed but never executed.
+The MVP accepts a user-selected folder or set of text files and a task description.
 
-The MVP is local-only and read-only. It does not access repository paths directly, modify files, generate patches, call a model or other external service, or persist input. Path selection, secret-like filename rejection, and request bounds are enforced, but the MVP is not a secrets scanner or semantic code reviewer.
+- **Analysis** (local, no external calls): file/language inventory, filename-token candidates, test-file names, manifest scripts (never executed), TODO/FIXME locations, and credential-like content findings.
+- **Change proposal** (opt-in, `FORGE_MODEL_ENABLED=1`): Claude drafts a summary, unified diff, test plan, and risks. Forge verifies the diff applies exactly to the submitted files and labels the result. Proposals are never applied, committed, or pushed; submissions containing credential-like content are refused before any model call.
+
+Not implemented: repository-provider access, sandboxed test execution, branch/PR creation, multi-tenant workspaces, persistence.
 
 ## Users and outcome
 
@@ -22,16 +25,16 @@ Repository-scoped software engineering assistant that fixes bugs, implements tic
 
 ## MVP workflow
 
-1. Select a repository folder or individual files in the browser and describe an investigation task.
-2. Review file inventory, simple path-name overlap, test-file names, scripts, and TODO/FIXME locations.
-3. Use the snapshot to decide what to inspect next; no code changes are proposed or applied.
+1. Select a repository folder or individual files in the browser and describe the task.
+2. Analyze: review inventory, likely files, tests, scripts, markers, and credential warnings.
+3. Optionally draft a change proposal and review its diff, test plan, and risks; apply it yourself if you accept it.
 
 ## Guardrails and non-goals
 
 - No self-merge, protected-branch writes, or unrestricted repository access.
 - No secrets in model context; use short-lived, least-privilege credentials and controlled network access.
 - Treat code, issue text, and build output as untrusted; human review and CI are mandatory.
-- The MVP executes no commands, writes no files, and sends no code to a hosted model.
+- The MVP executes no commands and writes no files. Code reaches a hosted model only through an opt-in change proposal with no detected credentials.
 - Do not upload secrets or confidential source; secret-like filenames are blocked, but file contents are not scanned for credentials.
 
 ## Acceptance conditions

@@ -6,9 +6,20 @@ from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from .proposals import (
+    ChangeProposal,
+    ModelRefusedError,
+    ModelUnavailableError,
+    ProposalModel,
+    build_proposal,
+    find_secrets,
+    model_from_environment,
+)
+from .secret_scan import SecretFinding, scan_files
 
 MAX_FILES = 200
 MAX_FILE_CHARACTERS = 256_000
@@ -163,14 +174,15 @@ class RepositoryAnalysis(BaseModel):
     project_scripts: list[ScriptEntry]
     markers: list[MarkerFinding]
     markers_truncated: bool
+    secret_findings: list[SecretFinding]
     notes: list[str]
     limitations: list[str]
 
 
 app = FastAPI(
     title="Forge Local Analysis API",
-    version="0.1.0",
-    description="Local-only, read-only repository text inventory and static hints.",
+    version="0.2.0",
+    description="Local-only repository inventory, static hints, and reviewable change proposals.",
 )
 
 app.add_middleware(
@@ -331,6 +343,7 @@ def analyze_repository(request: AnalysisRequest) -> RepositoryAnalysis:
         project_scripts=scripts,
         markers=markers,
         markers_truncated=markers_truncated,
+        secret_findings=scan_files([(file.path, file.content) for file in files]),
         notes=notes,
         limitations=LIMITATIONS,
     )
@@ -344,3 +357,35 @@ def health_check() -> dict[str, str]:
 @app.post("/api/v1/repository-analysis", response_model=RepositoryAnalysis)
 def create_repository_analysis(request: AnalysisRequest) -> RepositoryAnalysis:
     return analyze_repository(request)
+
+
+def get_proposal_model() -> ProposalModel | None:
+    return model_from_environment()
+
+
+@app.post("/api/v1/change-proposals", response_model=ChangeProposal)
+def create_change_proposal(
+    request: AnalysisRequest,
+    model: ProposalModel | None = Depends(get_proposal_model),
+) -> ChangeProposal:
+    files = [(file.path, file.content) for file in request.files]
+    findings = find_secrets(files)
+    if findings:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "Credential-like content was found; nothing was sent to the model. Remove it and retry.",
+                "secret_findings": [finding.model_dump() for finding in findings],
+            },
+        )
+    if model is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Change proposals are disabled. Set FORGE_MODEL_ENABLED=1 and model credentials to enable them.",
+        )
+    try:
+        return build_proposal(request.task, files, model)
+    except ModelRefusedError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ModelUnavailableError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
