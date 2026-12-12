@@ -1,7 +1,11 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import {
+  ApiError,
   analyzeRepository,
+  draftChangeProposal,
+  type ChangeProposal,
   type RepositoryAnalysis,
+  type SecretFinding,
   type RepositoryFile,
 } from "./api";
 
@@ -50,6 +54,8 @@ export default function App() {
   const [analysis, setAnalysis] = useState<RepositoryAnalysis | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [proposal, setProposal] = useState<ChangeProposal | null>(null);
+  const [blockedSecrets, setBlockedSecrets] = useState<SecretFinding[]>([]);
 
   const handleFileSelection = (event: ChangeEvent<HTMLInputElement>) => {
     const suppliedFiles = Array.from(event.currentTarget.files ?? []);
@@ -108,10 +114,11 @@ export default function App() {
     setSelectedFiles(files);
   };
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const runRequest = async (kind: "analysis" | "proposal") => {
     setError(null);
     setAnalysis(null);
+    setProposal(null);
+    setBlockedSecrets([]);
 
     if (task.trim().length < 8) {
       setError("Describe the task in at least 8 characters.");
@@ -130,23 +137,35 @@ export default function App() {
           content: await file.text(),
         }))
       );
-      const result = await analyzeRepository({ task: task.trim(), files });
-      setAnalysis(result);
+      const request = { task: task.trim(), files };
+      if (kind === "analysis") {
+        setAnalysis(await analyzeRepository(request));
+      } else {
+        setProposal(await draftChangeProposal(request));
+      }
     } catch (requestError) {
+      if (requestError instanceof ApiError) setBlockedSecrets(requestError.secretFindings);
       setError(
         requestError instanceof Error
           ? requestError.message
-          : "The local analysis request failed."
+          : "The local request failed."
       );
     } finally {
       setLoading(false);
     }
   };
 
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void runRequest("analysis");
+  };
+
   const clearSelection = () => {
     setSelectedFiles([]);
     setSelectionNotice(null);
     setAnalysis(null);
+    setProposal(null);
+    setBlockedSecrets([]);
     setError(null);
   };
 
@@ -154,7 +173,7 @@ export default function App() {
     <main className="shell">
       <header className="topbar">
         <a className="brand" href="/" aria-label="Forge home">FORGE</a>
-        <span className="mode-label">LOCAL · READ ONLY</span>
+        <span className="mode-label">LOCAL · REVIEW ONLY</span>
       </header>
 
       <section className="hero">
@@ -162,8 +181,9 @@ export default function App() {
         <h1>Understand the code before changing it.</h1>
         <p className="hero-copy">
           Get a local inventory of selected repository files, project scripts,
-          test-file names, and TODO/FIXME markers. Forge does not run commands,
-          edit files, generate patches, or send code to a model.
+          test-file names, TODO/FIXME markers, and credential warnings. When the
+          operator enables it, Forge can also draft a change as a diff for you to
+          review. Forge never runs commands, edits files, or pushes code.
         </p>
       </section>
 
@@ -233,16 +253,23 @@ export default function App() {
         )}
 
         {error && <p className="error-message" role="alert">{error}</p>}
+        {blockedSecrets.length > 0 && <SecretFindingsList findings={blockedSecrets} />}
 
         <div className="form-footer">
-          <p>Text only · no execution · no repository writes · no external services</p>
-          <button type="submit" className="primary-button" disabled={loading}>
-            {loading ? "Analyzing locally…" : "Analyze selected files"}
-          </button>
+          <p>Analysis stays local · proposals send files to the configured model · nothing is applied</p>
+          <div className="button-row">
+            <button type="button" className="text-button" onClick={() => void runRequest("proposal")} disabled={loading}>
+              Draft change proposal
+            </button>
+            <button type="submit" className="primary-button" disabled={loading}>
+              {loading ? "Working…" : "Analyze selected files"}
+            </button>
+          </div>
         </div>
       </form>
 
       {analysis && <AnalysisResults analysis={analysis} />}
+      {proposal && <ProposalResults proposal={proposal} />}
     </main>
   );
 }
@@ -358,6 +385,14 @@ function AnalysisResults({ analysis }: { analysis: RepositoryAnalysis }) {
         {analysis.notes.map((note) => <p key={note} className="notice">{note}</p>)}
       </section>
 
+      {analysis.secret_findings.length > 0 && (
+        <section className="panel result-panel">
+          <h3>Credential-like content</h3>
+          <p className="notice">Remove these before drafting a change proposal.</p>
+          <SecretFindingsList findings={analysis.secret_findings} />
+        </section>
+      )}
+
       <section className="limitations" aria-label="Analysis limitations">
         <p className="eyebrow">Read-only boundary</p>
         <ul>
@@ -366,6 +401,67 @@ function AnalysisResults({ analysis }: { analysis: RepositoryAnalysis }) {
       </section>
       <p className="request-id">Request {analysis.request_id}</p>
     </section>
+  );
+}
+
+const PROPOSAL_STATUS: Record<ChangeProposal["status"], string> = {
+  ready_for_review: "Ready for review: the diff applies cleanly to the submitted files.",
+  no_change: "No change proposed.",
+  invalid_patch: "The drafted diff does not apply to the submitted files. Do not use it as-is.",
+};
+
+function ProposalResults({ proposal }: { proposal: ChangeProposal }) {
+  return (
+    <section className="results" aria-labelledby="proposal-title">
+      <h2 id="proposal-title">Change proposal</h2>
+      <p className={proposal.status === "invalid_patch" ? "error-message" : "notice"} role="status">
+        {PROPOSAL_STATUS[proposal.status]}
+        {proposal.patch_error && ` ${proposal.patch_error}`}
+      </p>
+      <section className="panel result-panel">
+        <h3>Summary</h3>
+        <p>{proposal.summary}</p>
+        {proposal.files_changed.length > 0 && (
+          <ul className="compact-list">
+            {proposal.files_changed.map((path) => <li key={path}><span>{path}</span></li>)}
+          </ul>
+        )}
+      </section>
+      {proposal.diff && (
+        <section className="panel result-panel">
+          <h3>Diff</h3>
+          <pre className="diff-view" tabIndex={0}>{proposal.diff}</pre>
+        </section>
+      )}
+      <div className="results-grid">
+        <section className="panel result-panel">
+          <h3>Test plan</h3>
+          <ul>{proposal.test_plan.map((item) => <li key={item}>{item}</li>)}</ul>
+        </section>
+        <section className="panel result-panel">
+          <h3>Risks to check</h3>
+          <ul>{proposal.risks.map((item) => <li key={item}>{item}</li>)}</ul>
+        </section>
+      </div>
+      <section className="limitations" aria-label="Proposal limitations">
+        <p className="eyebrow">Review boundary</p>
+        <ul>{proposal.limitations.map((item) => <li key={item}>{item}</li>)}</ul>
+      </section>
+      <p className="request-id">Request {proposal.request_id} · {proposal.model}</p>
+    </section>
+  );
+}
+
+function SecretFindingsList({ findings }: { findings: SecretFinding[] }) {
+  return (
+    <ul className="compact-list">
+      {findings.map((finding) => (
+        <li key={`${finding.path}:${finding.line}:${finding.rule_id}`}>
+          <span>{finding.path}:{finding.line}</span>
+          <strong>{finding.description}</strong>
+        </li>
+      ))}
+    </ul>
   );
 }
 

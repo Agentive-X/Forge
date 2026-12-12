@@ -18,7 +18,7 @@ This baseline is a set of required design goals, not evidence that controls are 
 
 ## Product-specific risk
 
-Repository content is untrusted. The first MVP accepts only user-selected text, blocks secret-like filenames, applies request bounds, and does not execute commands, modify files, persist uploads, or use external providers. It does not scan file contents for credentials and is not a security review tool; users must not submit secrets or confidential material.
+Repository content is untrusted. The first MVP accepts only user-selected text, blocks secret-like filenames, applies request bounds, and does not execute commands, modify files, persist uploads, or use external providers. File contents are checked against known credential formats; findings are shown in analysis and block change proposals before any model call. This is not a complete secrets scanner; users must not submit secrets or confidential material. Change proposals send file text to the configured model provider only when the operator sets `FORGE_MODEL_ENABLED=1`; file contents are framed as untrusted data in the prompt, and proposals are never applied.
 
 Future prompt injection, malicious code execution, secret exfiltration, supply-chain compromise, and unauthorized writes remain out of scope. Any execution capability requires a separately approved sandbox, tool allowlist, network policy, credential boundary, and human-review path.
 

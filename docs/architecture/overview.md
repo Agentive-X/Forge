@@ -6,9 +6,12 @@ Target architecture brief, not an implementation or compliance assertion. Keep t
 
 ## Current repository evidence
 
-The local MVP has a React/TypeScript browser UI under `apps/web` and a FastAPI service under `services/api`. The UI sends a bounded task and selected text files to `POST /api/v1/repository-analysis`. The API returns file/language counts, test-file name matches, manifest scripts, TODO/FIXME locations, and filename-token overlap candidates.
+The local MVP has a React/TypeScript browser UI under `apps/web` and a FastAPI service under `services/api`.
 
-The API listens on loopback in the documented local command. The UI proxies requests through the local Vite server. The service does not access repository paths, persist content, execute discovered scripts, write patches, call models, or make outbound requests. This is a local development boundary, not a production security architecture.
+- `POST /api/v1/repository-analysis` returns file/language counts, test-file matches, manifest scripts, TODO/FIXME locations, filename-token candidates, and credential-like findings (`secret_scan.py`). No external calls.
+- `POST /api/v1/change-proposals` scans for credentials first and refuses (HTTP 422) if any are found. Otherwise, when `FORGE_MODEL_ENABLED=1`, it asks Claude (`proposals.py`, default `claude-opus-5-5`, structured output) for a summary, unified diff, test plan, and risks, then strictly applies the diff in memory to the submitted files (`patching.py`) and labels it `ready_for_review`, `no_change`, or `invalid_patch`. Nothing is written to disk.
+
+The API listens on loopback in the documented local command and the UI proxies through Vite. This is a local development boundary, not a production security architecture.
 
 ## Target service boundary
 
